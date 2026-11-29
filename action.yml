@@ -2,7 +2,7 @@ name: "ExploitClock SBOM upload"
 description: "Send your SBOM to ExploitClock for EU CRA Article 14 monitoring. Generates one with Syft if you have none."
 branding:
   icon: clock
-  color: orange
+  color: blue
 inputs:
   api_key:
     description: "ExploitClock API key (Settings → API keys). Store as a secret."

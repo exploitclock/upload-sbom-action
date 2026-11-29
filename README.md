@@ -1,3 +1,12 @@
+<p align="center">
+  <a href="https://exploitclock.com">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset=".github/assets/exploitclock-logo-dark.png">
+      <img src=".github/assets/exploitclock-logo.png" alt="ExploitClock" width="320">
+    </picture>
+  </a>
+</p>
+
 # ExploitClock SBOM upload
 
 Send your software bill of materials (SBOM) to [ExploitClock](https://exploitclock.com) on every release,
