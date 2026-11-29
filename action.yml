@@ -1,5 +1,5 @@
 name: "ExploitClock SBOM upload"
-description: "Upload a CycloneDX or SPDX SBOM to ExploitClock for continuous CRA Article 14 exploitation monitoring. No SBOM yet? Leave out sbom_path and the action generates one with Syft."
+description: "Send your SBOM to ExploitClock for EU CRA Article 14 monitoring. Generates one with Syft if you have none."
 branding:
   icon: clock
   color: orange
