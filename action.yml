@@ -1,0 +1,102 @@
+name: "ExploitClock SBOM upload"
+description: "Upload a CycloneDX or SPDX SBOM to ExploitClock for continuous CRA Article 14 exploitation monitoring. No SBOM yet? Leave out sbom_path and the action generates one with Syft."
+branding:
+  icon: clock
+  color: orange
+inputs:
+  api_key:
+    description: "ExploitClock API key (Settings → API keys). Store as a secret."
+    required: true
+  product_id:
+    description: "Numeric product id from the product page URL."
+    required: true
+  version_id:
+    description: "Numeric version id (Products → version). Or set version to create/find one by name."
+    required: false
+  version:
+    description: "Version string, e.g. ${{ github.ref_name }}. Creates the version if missing."
+    required: false
+  sbom_path:
+    description: "Path to an existing SBOM JSON. Leave empty to generate one with Syft (see scan_path and image)."
+    required: false
+    default: ""
+  scan_path:
+    description: "When generating: the directory to scan, e.g. the checked-out source or an unpacked firmware root filesystem."
+    required: false
+    default: "."
+  image:
+    description: "When generating: a container image to scan instead of a directory, e.g. registry.example.com/gateway:3.2.0."
+    required: false
+    default: ""
+  base_url:
+    description: "ExploitClock instance."
+    required: false
+    default: "https://exploitclock.com"
+  scan:
+    description: "Start a feed scan immediately."
+    required: false
+    default: "true"
+outputs:
+  sbom_path:
+    description: "The SBOM that was uploaded (generated or given)."
+    value: ${{ steps.pick.outputs.sbom_path }}
+  sbom_sha256:
+    description: "SHA-256 of the uploaded SBOM as recorded in the evidence trail."
+    value: ${{ steps.upload.outputs.sbom_sha256 }}
+runs:
+  using: "composite"
+  steps:
+    # No SBOM given: generate a CycloneDX SBOM with Syft (anchore/sbom-action), from a container
+    # image when one is named, otherwise from scan_path. The file stays in the workspace; nothing is
+    # uploaded as a workflow artifact or release asset by this action.
+    - name: Generate SBOM from a container image (Syft)
+      if: ${{ inputs.sbom_path == '' && inputs.image != '' }}
+      uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+      with:
+        image: ${{ inputs.image }}
+        format: cyclonedx-json
+        output-file: exploitclock-sbom.cdx.json
+        upload-artifact: false
+        upload-release-assets: false
+    - name: Generate SBOM from a directory (Syft)
+      if: ${{ inputs.sbom_path == '' && inputs.image == '' }}
+      uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+      with:
+        path: ${{ inputs.scan_path }}
+        format: cyclonedx-json
+        output-file: exploitclock-sbom.cdx.json
+        upload-artifact: false
+        upload-release-assets: false
+    - id: pick
+      shell: bash
+      env:
+        EC_SBOM_IN: ${{ inputs.sbom_path }}
+      run: |
+        set -euo pipefail
+        echo "sbom_path=${EC_SBOM_IN:-exploitclock-sbom.cdx.json}" >> "$GITHUB_OUTPUT"
+    - id: upload
+      shell: bash
+      env:
+        EC_API_KEY: ${{ inputs.api_key }}
+        EC_PRODUCT_ID: ${{ inputs.product_id }}
+        EC_VERSION_ID: ${{ inputs.version_id }}
+        EC_VERSION: ${{ inputs.version }}
+        EC_SBOM: ${{ steps.pick.outputs.sbom_path }}
+        EC_BASE: ${{ inputs.base_url }}
+        EC_SCAN: ${{ inputs.scan }}
+      run: |
+        set -euo pipefail
+        test -f "$EC_SBOM" || { echo "::error::SBOM not found: $EC_SBOM"; exit 1; }
+        if [ -z "${EC_VERSION_ID:-}" ]; then
+          test -n "${EC_VERSION:-}" || { echo "::error::Set version_id or version"; exit 1; }
+          # json.dumps, never string interpolation: a version name may contain quotes.
+          BODY=$(python3 -c 'import json,os; print(json.dumps({"version": os.environ["EC_VERSION"]}))')
+          EC_VERSION_ID=$(curl -sS -f -X POST "$EC_BASE/api/products/$EC_PRODUCT_ID/versions" \
+            -H "Authorization: Bearer $EC_API_KEY" -H "Content-Type: application/json" \
+            -d "$BODY" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+          echo "Version id: $EC_VERSION_ID"
+        fi
+        RESP=$(curl -sS -f -X POST "$EC_BASE/api/products/$EC_PRODUCT_ID/versions/$EC_VERSION_ID/sbom?scan=$EC_SCAN" \
+          -H "Authorization: Bearer $EC_API_KEY" -F "file=@$EC_SBOM")
+        echo "$RESP" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(f"Ingested {d[\"component_count\"]} components ({d[\"sbom\"][\"format\"]} {d[\"sbom\"][\"spec_version\"]}); job {d.get(\"job_id\")}")'
+        echo "sbom_sha256=$(echo "$RESP" | python3 -c 'import json,sys; print(json.load(sys.stdin)["sbom"]["sha256"])')" >> "$GITHUB_OUTPUT"
