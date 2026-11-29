@@ -26,7 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: exploitclock/upload-sbom-action@v1
+      - uses: exploitclock/upload-sbom-action@v1.0.0
         with:
           api_key: ${{ secrets.EXPLOITCLOCK_API_KEY }}
           product_id: "12"                      # from the product page URL
@@ -59,7 +59,7 @@ Only the SBOM, sent over HTTPS to ExploitClock with your API key, into your own 
 upload the SBOM as a workflow artifact or release asset, and the job log shows only the component count and
 format, never component names or vulnerability matches, so it is safe in public repositories too.
 
-Syft is pinned to an exact commit. Pin this action to a release tag (`@v1`) or, for the strictest supply-chain
+Syft is pinned to an exact commit. Pin this action to a release tag (`@v1.0.0`) or, for the strictest supply-chain
 policy, to a full commit SHA.
 
 ## Support
